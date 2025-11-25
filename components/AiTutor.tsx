@@ -1,26 +1,37 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Send, Sparkles, HelpCircle, Loader2 } from 'lucide-react';
-import { ChatMessage, VizState, SimulationType } from '../types';
+import { ChatMessage, VizState, SimulationType, DimensionMode } from '../types';
 import { generateExplanation, generateQuiz } from '../services/geminiService';
 import ReactMarkdown from 'react-markdown';
 
 interface AiTutorProps {
   vizState: VizState;
   simType: SimulationType;
+  mode: DimensionMode;
 }
 
-export const AiTutor: React.FC<AiTutorProps> = ({ vizState, simType }) => {
+export const AiTutor: React.FC<AiTutorProps> = ({ vizState, simType, mode }) => {
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome',
       role: 'model',
-      text: '안녕하세요! 저는 카발리에리 원리 도우미입니다. 왼쪽의 시각화 도구를 움직여보세요. 도형을 바꾸거나 기울여보며 궁금한 점을 물어보세요!',
+      text: '안녕하세요! 저는 카발리에리 원리 도우미입니다. 왼쪽의 시각화 도구를 움직여보세요. 2D 평면도형과 3D 입체도형을 모두 탐구할 수 있습니다!',
       timestamp: Date.now()
     }
   ]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  // Reset chat when mode changes to encourage new context, optional but helpful
+  // useEffect(() => {
+  //   setMessages(prev => [...prev, {
+  //       id: Date.now().toString(),
+  //       role: 'model',
+  //       text: `모드가 ${mode}로 변경되었습니다. 이제 ${mode === '2D' ? '넓이' : '부피'}에 대해 이야기해볼까요?`,
+  //       timestamp: Date.now()
+  //   }]);
+  // }, [mode]);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -49,7 +60,7 @@ export const AiTutor: React.FC<AiTutorProps> = ({ vizState, simType }) => {
     }));
     history.push({ role: 'user', parts: [{ text: text }] });
 
-    const responseText = await generateExplanation(text, vizState, simType, history);
+    const responseText = await generateExplanation(text, vizState, simType, mode, history);
 
     const botMsg: ChatMessage = {
       id: (Date.now() + 1).toString(),
@@ -66,17 +77,18 @@ export const AiTutor: React.FC<AiTutorProps> = ({ vizState, simType }) => {
     if (isLoading) return;
     
     if (action === 'explain') {
-        await handleSend("지금 선택된 도형과 현재 상태에 대해 설명해주고, 왜 부피가 변하지 않는지 알려줘.");
+        const target = mode === '2D' ? "넓이" : "부피";
+        await handleSend(`지금 보고 있는 ${mode} 도형에 대해 설명해주고, 왜 ${target}가 변하지 않는지 알려줘.`);
     } else if (action === 'quiz') {
         const userMsg: ChatMessage = {
             id: Date.now().toString(),
             role: 'user',
-            text: "퀴즈를 내주세요!",
+            text: "관련된 퀴즈를 하나 내주세요!",
             timestamp: Date.now()
         };
         setMessages(prev => [...prev, userMsg]);
         setIsLoading(true);
-        const quiz = await generateQuiz(simType);
+        const quiz = await generateQuiz(simType, mode);
         const botMsg: ChatMessage = {
             id: (Date.now() + 1).toString(),
             role: 'model',
@@ -94,7 +106,7 @@ export const AiTutor: React.FC<AiTutorProps> = ({ vizState, simType }) => {
       <div className="bg-indigo-600 p-4 flex items-center justify-between text-white">
         <div className="flex items-center gap-2">
           <Sparkles className="w-5 h-5 text-yellow-300" />
-          <h2 className="font-semibold text-lg">AI 수학 튜터</h2>
+          <h2 className="font-semibold text-lg">AI 수학 튜터 ({mode})</h2>
         </div>
       </div>
 
@@ -144,7 +156,7 @@ export const AiTutor: React.FC<AiTutorProps> = ({ vizState, simType }) => {
           className="flex items-center gap-1 px-3 py-1.5 bg-indigo-50 text-indigo-700 text-xs rounded-full hover:bg-indigo-100 transition-colors whitespace-nowrap"
         >
           <HelpCircle className="w-3 h-3" />
-          현재 상태 설명해줘
+          원리 설명해줘
         </button>
         <button
           onClick={() => handleQuickAction('quiz')}
@@ -152,7 +164,7 @@ export const AiTutor: React.FC<AiTutorProps> = ({ vizState, simType }) => {
           className="flex items-center gap-1 px-3 py-1.5 bg-purple-50 text-purple-700 text-xs rounded-full hover:bg-purple-100 transition-colors whitespace-nowrap"
         >
           <Sparkles className="w-3 h-3" />
-          관련 퀴즈 풀기
+          퀴즈 풀기
         </button>
       </div>
 
@@ -169,7 +181,7 @@ export const AiTutor: React.FC<AiTutorProps> = ({ vizState, simType }) => {
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="궁금한 점을 물어보세요..."
+            placeholder={`${mode} 도형에 대해 물어보세요...`}
             className="flex-1 bg-slate-100 text-slate-800 text-sm rounded-full px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all placeholder:text-slate-400"
           />
           <button
